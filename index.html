@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outreach Cadence Planner</title>
+<style>
+  :root { --bg:#f4f6f9; --ink:#1b2432; --mute:#6f7a8c; --line:#dce2ea; --email:#2563eb; --linkedin:#0a66c2; --call:#16a34a; --other:#9333ea; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:1180px; margin:auto; padding:34px 20px; }
+  h1 { margin:0; font-size:2rem; } .mute { color:var(--mute); }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:18px 0; }
+  select, input { padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:.9rem; background:#fff; }
+  button { padding:8px 14px; border:0; border-radius:8px; background:var(--ink); color:#fff; cursor:pointer; font-size:.88rem; }
+  button.ghost { background:#e6eaf0; color:var(--ink); }
+  .grid { display:grid; grid-template-columns:1.1fr 1fr; gap:18px; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px; }
+  h2 { font-size:1rem; margin:0 0 10px; }
+  .step { display:grid; grid-template-columns:70px 130px 1fr 26px; gap:8px; align-items:center; margin:8px 0; }
+  .step input, .step select { width:100%; }
+  .x { cursor:pointer; color:var(--mute); text-align:center; }
+  .tl { position:relative; margin:10px 0 0 10px; border-left:2px solid var(--line); padding-left:18px; }
+  .ev { position:relative; margin:0 0 14px; }
+  .ev::before { content:""; position:absolute; left:-25px; top:4px; width:12px; height:12px; border-radius:50%; background:var(--c); }
+  .ev b { display:block; font-size:.9rem; } .ev span { font-size:.82rem; color:var(--mute); }
+  .stats { display:flex; gap:10px; margin-bottom:14px; }
+  .stats div { flex:1; background:#f7f9fc; border-radius:10px; padding:10px; text-align:center; font-size:.78rem; color:var(--mute); }
+  .stats b { display:block; font-size:1.3rem; color:var(--ink); }
+  .tip { font-size:.85rem; background:#fff8e6; border:1px solid #f5e1a4; border-radius:10px; padding:10px 12px; margin-top:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Outreach Cadence Planner</h1>
+  <div class="mute">Design a multi-channel prospecting sequence (email, LinkedIn, calls) and see exactly when each touch happens.</div>
+  <div class="bar">
+    <label class="mute">Template <select id="tpl"><option value="classic">Classic 8-touch / 3 weeks</option><option value="soft">Soft LinkedIn-first</option><option value="fast">Fast 5-touch / 1 week</option></select></label>
+    <label class="mute">Start date <input type="date" id="start"></label>
+    <label class="mute"><input type="checkbox" id="skipwk" checked> Skip weekends</label>
+    <button class="ghost" id="ics">Export calendar (.ics)</button>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>Steps (day · channel · what to do)</h2><div id="steps"></div><button id="add">+ Add step</button></div>
+    <div class="card"><div class="stats" id="stats"></div><h2>Timeline</h2><div class="tl" id="tl"></div><div class="tip" id="tip"></div></div>
+  </div>
+</div>
+<script>
+const CH = { Email: "var(--email)", LinkedIn: "var(--linkedin)", Call: "var(--call)", Other: "var(--other)" };
+const T = {
+  classic: [[1, "Email", "Personalised intro email"], [1, "LinkedIn", "View profile, send connection request"], [3, "Call", "Call + voicemail referencing email"], [5, "Email", "Follow-up: one useful insight"], [8, "LinkedIn", "Message: short case study"], [10, "Call", "Second call attempt"], [14, "Email", "Follow-up: new angle / proof"], [21, "Email", "Break-up email: close the loop"]],
+  soft: [[1, "LinkedIn", "Connect with a personal note"], [3, "LinkedIn", "Engage: comment on their post"], [5, "Email", "Intro email mentioning LinkedIn"], [9, "LinkedIn", "Share a relevant resource"], [14, "Email", "Follow-up with ask"]],
+  fast: [[1, "Email", "Intro email"], [2, "Call", "Quick call"], [3, "LinkedIn", "Connect"], [5, "Email", "Follow-up"], [7, "Email", "Break-up email"]],
+};
+let steps = JSON.parse(localStorage.getItem("cad.v1") || "null") || T.classic.map(s => [...s]);
+const startEl = document.getElementById('start'); startEl.value = new Date().toISOString().slice(0, 10);
+const save = () => localStorage.setItem("cad.v1", JSON.stringify(steps));
+const esc = s => String(s).replace(/[<&"]/g, c => ({ "<": "&lt;", "&": "&amp;", '"': "&quot;" }[c]));
+function dateFor(day) {
+  const d = new Date(startEl.value + "T09:00:00"); let added = 0;
+  const skip = document.getElementById('skipwk').checked;
+  while (skip && (d.getDay() === 0 || d.getDay() === 6)) d.setDate(d.getDate() + 1);
+  while (added < day - 1) { d.setDate(d.getDate() + 1); if (!skip || (d.getDay() !== 0 && d.getDay() !== 6)) added++; }
+  return d;
+}
+function render() {
+  steps.sort((a, b) => a[0] - b[0]);
+  document.getElementById('steps').innerHTML = steps.map((s, i) => `<div class="step">
+    <input type="number" min="1" value="${s[0]}" data-i="${i}" data-k="0" title="Day">
+    <select data-i="${i}" data-k="1">${Object.keys(CH).map(c => `<option ${c === s[1] ? "selected" : ""}>${c}</option>`).join("")}</select>
+    <input value="${esc(s[2])}" data-i="${i}" data-k="2"><span class="x" data-x="${i}">✕</span></div>`).join("");
+  document.getElementById('tl').innerHTML = steps.map(s => { const d = dateFor(s[0]);
+    return `<div class="ev" style="--c:${CH[s[1]]}"><b>Day ${s[0]} · ${s[1]}</b><span>${d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })} – ${esc(s[2])}</span></div>`; }).join("");
+  const count = c => steps.filter(s => s[1] === c).length;
+  const span = steps.length ? Math.max(...steps.map(s => s[0])) : 0;
+  document.getElementById('stats').innerHTML = `<div><b>${steps.length}</b>Touches</div><div><b>${span}</b>Working days</div><div><b>${count("Email")}</b>Emails</div><div><b>${count("LinkedIn")}</b>LinkedIn</div><div><b>${count("Call")}</b>Calls</div>`;
+  const chans = new Set(steps.map(s => s[1])).size;
+  document.getElementById('tip').textContent =
+    steps.length < 4 ? "Tip: most replies come after the 3rd–5th touch. Consider adding more steps." :
+    chans < 2 ? "Tip: multi-channel sequences (email + LinkedIn + phone) usually get more replies than one channel." :
+    span > 30 ? "Tip: over 30 days can feel slow; keep the active sequence to 2–4 weeks." :
+    "Looks balanced: multi-channel, enough touches, sensible spacing. Stop the sequence as soon as they reply.";
+  save();
+}
+document.getElementById('steps').addEventListener('change', e => { const t = e.target; if (t.dataset.i) { steps[+t.dataset.i][+t.dataset.k] = t.dataset.k === "0" ? Math.max(1, +t.value) : t.value; render(); } });
+document.getElementById('steps').addEventListener('click', e => { if (e.target.dataset.x) { steps.splice(+e.target.dataset.x, 1); render(); } });
+document.getElementById('add').onclick = () => { steps.push([(steps.at(-1)?.[0] || 0) + 2, "Email", "Follow-up"]); render(); };
+document.getElementById('tpl').onchange = e => { steps = T[e.target.value].map(s => [...s]); render(); };
+startEl.onchange = render; document.getElementById('skipwk').onchange = render;
+document.getElementById('ics').onclick = () => {
+  const f = d => d.toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const ev = steps.map((s, i) => { const d = dateFor(s[0]), e = new Date(d.getTime() + 15 * 60e3);
+    return `BEGIN:VEVENT\nUID:cadence-${i}-${d.getTime()}@planner\nDTSTAMP:${f(new Date())}\nDTSTART:${f(d)}\nDTEND:${f(e)}\nSUMMARY:${s[1]}: ${s[2].replace(/[,;]/g, " ")}\nEND:VEVENT`; }).join("\n");
+  const blob = new Blob([`BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Outreach Cadence Planner//EN\n${ev}\nEND:VCALENDAR`], { type: "text/calendar" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "outreach-cadence.ics"; a.click();
+};
+render();
+</script>
+</body>
+</html>
